@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import {
   Activity, Archive, ArrowUpLeft, BookOpen, Bot, CheckCircle2, ChevronDown,
-  CircleHelp, FilePlus2, FileText, Filter, Gavel, Menu, Search, ShieldCheck,
-  Sparkles, X,
+  CircleHelp, Download, FilePlus2, FileText, Filter, Gavel, Menu, Search, ShieldCheck,
+  Sparkles, Upload, X,
 } from 'lucide-react'
 import { categories } from './data/categories'
 import { sampleDocuments } from './data/sampleDocuments'
@@ -24,6 +24,25 @@ function loadDocuments(): LegalDocument[] {
 }
 
 
+function isLegalDocument(value: unknown): value is LegalDocument {
+  if (!value || typeof value !== 'object') return false
+  const doc = value as Partial<LegalDocument>
+  return typeof doc.id === 'string'
+    && typeof doc.title === 'string'
+    && typeof doc.category === 'string'
+    && typeof doc.type === 'string'
+    && typeof doc.issuingAuthority === 'string'
+    && typeof doc.number === 'string'
+    && typeof doc.issuedAt === 'string'
+    && typeof doc.effectiveStatus === 'string'
+    && typeof doc.sourceUrl === 'string'
+    && typeof doc.officialText === 'string'
+    && typeof doc.explanatoryText === 'string'
+    && typeof doc.analysis === 'string'
+    && Array.isArray(doc.tags)
+    && typeof doc.isSample === 'boolean'
+}
+
 function App() {
   const [documents, setDocuments] = useState<LegalDocument[]>(loadDocuments)
   const [query, setQuery] = useState('')
@@ -31,6 +50,8 @@ function App() {
   const [selected, setSelected] = useState<LegalDocument | null>(null)
   const [showAdd, setShowAdd] = useState(false)
   const [mobileMenu, setMobileMenu] = useState(false)
+  const [backupMessage, setBackupMessage] = useState('')
+  const backupInput = useRef<HTMLInputElement>(null)
   const [draftTitle, setDraftTitle] = useState('')
   const [draftCategory, setDraftCategory] = useState('قوانین و مقررات بالادستی')
   const [draftAuthority, setDraftAuthority] = useState('')
@@ -56,6 +77,39 @@ function App() {
     const haystack = [doc.title, doc.issuingAuthority, doc.number, doc.category, ...doc.tags].join(' ').toLocaleLowerCase('fa')
     return matchesCategory && haystack.includes(query.trim().toLocaleLowerCase('fa'))
   }), [documents, activeCategory, query])
+
+  function exportBackup() {
+    const payload = JSON.stringify({ schemaVersion: 1, exportedAt: new Date().toISOString(), documents }, null, 2)
+    const blob = new Blob([payload], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `road-law-intelligence-backup-${new Date().toISOString().slice(0, 10)}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+    setBackupMessage('فایل پشتیبان آماده شد.')
+  }
+
+  async function importBackup(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    try {
+      const parsed: unknown = JSON.parse(await file.text())
+      const rows = Array.isArray(parsed) ? parsed : (parsed as { documents?: unknown })?.documents
+      if (!Array.isArray(rows) || !rows.every(isLegalDocument)) {
+        setBackupMessage('ساختار فایل پشتیبان معتبر نیست؛ اطلاعات فعلی تغییر نکرد.')
+        return
+      }
+      setDocuments(rows)
+      setSelected(null)
+      setActiveCategory('همه اسناد')
+      setBackupMessage(`${rows.length.toLocaleString('fa-IR')} پرونده بازیابی شد.`)
+    } catch {
+      setBackupMessage('خواندن فایل ممکن نشد؛ فایل JSON را بررسی کنید.')
+    } finally {
+      event.target.value = ''
+    }
+  }
 
   function addDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -138,7 +192,11 @@ function App() {
             <div className="toolbar">
               <div className="search-box"><Search size={19} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجو در عنوان، شماره، مرجع یا کلیدواژه..." /><kbd>⌕</kbd></div>
               <button className="filter-btn" onClick={() => setActiveCategory('همه اسناد')}><Filter size={17} /> همه دسته‌ها <ChevronDown size={15} /></button>
+              <button className="filter-btn backup-btn" onClick={exportBackup}><Download size={16} /> پشتیبان‌گیری</button>
+              <button className="filter-btn backup-btn" onClick={() => backupInput.current?.click()}><Upload size={16} /> بازیابی</button>
+              <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={importBackup} />
             </div>
+            {backupMessage && <div className="backup-message" role="status">{backupMessage}<button onClick={() => setBackupMessage('')} aria-label="بستن پیام"><X size={13} /></button></div>}
             <div className="category-pills">
               {categories.map((category) => <button key={category} onClick={() => { setActiveCategory(category); setSelected(null) }} className={activeCategory === category ? 'pill selected' : 'pill'}>{category}</button>)}
             </div>
