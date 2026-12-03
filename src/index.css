@@ -53,7 +53,7 @@ h1{font-size:23px;line-height:1.6;margin:8px 0 3px;color:#1b342e;font-weight:800
 .documents-section{background:#fff;border:1px solid #e9efec;border-radius:13px;padding:22px}
 .section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
 .section-heading h2{font-size:16px;margin:0 0 4px;color:#203a32}.result-count{font-size:10px;color:#648174;background:#edf5f0;padding:6px 10px;border-radius:20px}
-.toolbar{display:flex;gap:10px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap}.search-box{flex:1 1 280px}.backup-btn{color:#47735f}.backup-message{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;padding:8px 11px;border-radius:7px;background:#eff7f1;color:#52745f;font-size:10px}.backup-message button{border:0;background:transparent;color:inherit;display:grid;place-items:center}
 .search-box{height:43px;border:1px solid #e4ebe7;border-radius:8px;display:flex;align-items:center;gap:10px;padding:0 13px;flex:1;color:#81958b}
 .search-box input{border:0;outline:0;flex:1;min-width:0;font-size:11px;color:#31463e;background:transparent}
 .search-box input::placeholder{color:#a5b1ab}.search-box kbd{font-size:10px;color:#a6b1ab;border:1px solid #e6ece9;border-radius:4px;padding:1px 5px}
