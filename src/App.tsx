@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   Activity, Archive, ArrowUpLeft, BookOpen, Bot, CheckCircle2, ChevronDown,
   CircleHelp, FilePlus2, FileText, Filter, Gavel, Menu, Search, ShieldCheck,
@@ -33,7 +34,7 @@ function App() {
     return matchesCategory && haystack.includes(query.trim().toLocaleLowerCase('fa'))
   }), [documents, activeCategory, query])
 
-  function addDraft(event: React.FormEvent<HTMLFormElement>) {
+  function addDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!draftTitle.trim()) return
     const item: LegalDocument = {
