@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   Activity, Archive, ArrowUpLeft, BookOpen, Bot, CheckCircle2, ChevronDown,
@@ -9,15 +9,23 @@ import { categories } from './data/categories'
 import { sampleDocuments } from './data/sampleDocuments'
 import type { LegalDocument } from './types/document'
 
-const stats = [
-  { label: 'پرونده‌های ثبت‌شده', value: '۰۳', icon: Archive },
-  { label: 'دسته‌بندی تخصصی', value: '۰۸', icon: BookOpen },
-  { label: 'اسناد تأییدشده', value: '۰', icon: ShieldCheck },
-  { label: 'نیازمند بررسی', value: '۰۳', icon: Activity },
-]
+const STORAGE_KEY = 'road-law-intelligence.documents.v1'
+
+function loadDocuments(): LegalDocument[] {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY)
+    if (!stored) return sampleDocuments
+    const parsed: unknown = JSON.parse(stored)
+    if (Array.isArray(parsed)) return parsed as LegalDocument[]
+  } catch {
+    // Use sample records if browser storage is unavailable or malformed.
+  }
+  return sampleDocuments
+}
+
 
 function App() {
-  const [documents, setDocuments] = useState<LegalDocument[]>(sampleDocuments)
+  const [documents, setDocuments] = useState<LegalDocument[]>(loadDocuments)
   const [query, setQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState<string>('همه اسناد')
   const [selected, setSelected] = useState<LegalDocument | null>(null)
@@ -27,6 +35,21 @@ function App() {
   const [draftCategory, setDraftCategory] = useState('قوانین و مقررات بالادستی')
   const [draftAuthority, setDraftAuthority] = useState('')
   const [draftSource, setDraftSource] = useState('')
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(documents))
+    } catch {
+      // The app remains usable if browser storage is disabled or full.
+    }
+  }, [documents])
+
+  const dashboardStats = [
+    { label: 'پرونده‌های ثبت‌شده', value: documents.length, icon: Archive, note: 'نمونه و پیش‌نویس' },
+    { label: 'دسته‌بندی تخصصی', value: categories.length - 1, icon: BookOpen, note: 'موضوعات سامانه' },
+    { label: 'اسناد تأییدشده', value: documents.filter((doc) => doc.effectiveStatus === 'معتبر' && !doc.isSample).length, icon: ShieldCheck, note: 'پس از راستی‌آزمایی' },
+    { label: 'نیازمند بررسی', value: documents.filter((doc) => doc.effectiveStatus === 'در انتظار بررسی' || doc.effectiveStatus === 'نامشخص').length, icon: Activity, note: 'در صف بررسی' },
+  ]
 
   const filtered = useMemo(() => documents.filter((doc) => {
     const matchesCategory = activeCategory === 'همه اسناد' || doc.category === activeCategory
@@ -102,8 +125,7 @@ function App() {
           </section>
 
           <section className="stats-grid">
-            {stats.map(({ label, value, icon: Icon }, index) => <div className="stat-card" key={label}><div className={`stat-icon stat-${index}`}><Icon size={20} /></div><div className="stat-copy"><span>{label}</span><strong>{index === 0 ? String(documents.length).padStart(2, '۰') : index === 3 ? String(documents.length).padStart(2, '۰') : value}</strong></div><span className="stat-note">{index === 2 ? 'پس از راستی‌آزمایی' : 'در نسخه پایه'}</span></div>)}
-          </section>
+            {dashboardStats.map(({ label, value, icon: Icon, note }, index) => <div className="stat-card" key={label}><div className={`stat-icon stat-${index}`}><Icon size={20} /></div><div className="stat-copy"><span>{label}</span><strong>{value.toLocaleString('fa-IR')}</strong></div><span className="stat-note">{note}</span></div>)}</section>
 
           <section className="assistant-banner">
             <div className="assistant-icon"><Bot size={25} /></div>
