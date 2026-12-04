@@ -1,28 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   Activity, Archive, ArrowUpLeft, BookOpen, Bot, CheckCircle2, ChevronDown,
-  CircleHelp, Download, FilePlus2, FileText, Filter, Gavel, Menu, Search, ShieldCheck,
-  Sparkles, Upload, X,
+  CircleHelp, FilePlus2, FileText, Filter, Gavel, Menu, Search, ShieldCheck,
+  Sparkles, X,
 } from 'lucide-react'
 import { categories } from './data/categories'
-import { sampleDocuments } from './data/sampleDocuments'
 import type { LegalDocument } from './types/document'
-
-const STORAGE_KEY = 'road-law-intelligence.documents.v1'
-
-function loadDocuments(): LegalDocument[] {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (!stored) return sampleDocuments
-    const parsed: unknown = JSON.parse(stored)
-    if (Array.isArray(parsed)) return parsed as LegalDocument[]
-  } catch {
-    // Use sample records if browser storage is unavailable or malformed.
-  }
-  return sampleDocuments
-}
-
 
 function isLegalDocument(value: unknown): value is LegalDocument {
   if (!value || typeof value !== 'object') return false
@@ -44,14 +28,18 @@ function isLegalDocument(value: unknown): value is LegalDocument {
 }
 
 function App() {
-  const [documents, setDocuments] = useState<LegalDocument[]>(loadDocuments)
+  const [documents, setDocuments] = useState<LegalDocument[]>([])
   const [query, setQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState<string>('همه اسناد')
   const [selected, setSelected] = useState<LegalDocument | null>(null)
   const [showAdd, setShowAdd] = useState(false)
   const [mobileMenu, setMobileMenu] = useState(false)
-  const [backupMessage, setBackupMessage] = useState('')
-  const backupInput = useRef<HTMLInputElement>(null)
+  const [apiToken, setApiToken] = useState('')
+  const [tokenDraft, setTokenDraft] = useState('')
+  const [authenticatedRole, setAuthenticatedRole] = useState<'admin' | 'editor' | 'reviewer' | null>(null)
+  const [loginOpen, setLoginOpen] = useState(false)
+  const [loginMessage, setLoginMessage] = useState('')
+  const [formMessage, setFormMessage] = useState('')
   const [draftTitle, setDraftTitle] = useState('')
   const [draftCategory, setDraftCategory] = useState('قوانین و مقررات بالادستی')
   const [draftAuthority, setDraftAuthority] = useState('')
@@ -59,15 +47,7 @@ function App() {
   const [backendState, setBackendState] = useState<'local' | 'connecting' | 'connected' | 'unavailable'>('local')
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(documents))
-    } catch {
-      // The app remains usable if browser storage is disabled or full.
-    }
-  }, [documents])
-
-  useEffect(() => {
-    const apiBaseUrl = ''
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || ''
     if (!apiBaseUrl) {
       setBackendState('local')
       return
@@ -93,6 +73,7 @@ function App() {
         setBackendState('connected')
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return
+        setDocuments([])
         setBackendState('unavailable')
       }
     }
@@ -114,42 +95,40 @@ function App() {
     return matchesCategory && haystack.includes(query.trim().toLocaleLowerCase('fa'))
   }), [documents, activeCategory, query])
 
-  function exportBackup() {
-    const payload = JSON.stringify({ schemaVersion: 1, exportedAt: new Date().toISOString(), documents }, null, 2)
-    const blob = new Blob([payload], { type: 'application/json;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `road-law-intelligence-backup-${new Date().toISOString().slice(0, 10)}.json`
-    link.click()
-    URL.revokeObjectURL(url)
-    setBackupMessage('فایل پشتیبان آماده شد.')
-  }
-
-  async function importBackup(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    if (!file) return
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setLoginMessage('در حال بررسی دسترسی...')
     try {
-      const parsed: unknown = JSON.parse(await file.text())
-      const rows = Array.isArray(parsed) ? parsed : (parsed as { documents?: unknown })?.documents
-      if (!Array.isArray(rows) || !rows.every(isLegalDocument)) {
-        setBackupMessage('ساختار فایل پشتیبان معتبر نیست؛ اطلاعات فعلی تغییر نکرد.')
-        return
-      }
-      setDocuments(rows)
-      setSelected(null)
-      setActiveCategory('همه اسناد')
-      setBackupMessage(`${rows.length.toLocaleString('fa-IR')} پرونده بازیابی شد.`)
-    } catch {
-      setBackupMessage('خواندن فایل ممکن نشد؛ فایل JSON را بررسی کنید.')
-    } finally {
-      event.target.value = ''
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/v1/session`, {
+        headers: { Authorization: `Bearer ${tokenDraft.trim()}`, Accept: 'application/json' },
+      })
+      if (!response.ok) throw new Error('توکن معتبر نیست یا دسترسی فعال نشده است.')
+      const payload = await response.json() as { role?: 'admin' | 'editor' | 'reviewer' }
+      if (!payload.role) throw new Error('پاسخ سرور معتبر نیست.')
+      setApiToken(tokenDraft.trim())
+      setAuthenticatedRole(payload.role)
+      setTokenDraft('')
+      setLoginMessage('')
+      setLoginOpen(false)
+    } catch (error) {
+      setLoginMessage(error instanceof Error ? error.message : 'ارتباط با سرور برقرار نشد.')
     }
   }
 
-  function addDraft(event: FormEvent<HTMLFormElement>) {
+  function logout() {
+    setApiToken('')
+    setAuthenticatedRole(null)
+    setLoginMessage('')
+  }
+
+  async function addDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!draftTitle.trim()) return
+    if (!apiToken || !authenticatedRole || !['admin', 'editor'].includes(authenticatedRole)) {
+      setFormMessage('برای ثبت سند، ابتدا با دسترسی مدیر یا کارشناس وارد شوید.')
+      setLoginOpen(true)
+      return
+    }
     const item: LegalDocument = {
       id: `draft-${Date.now()}`,
       title: draftTitle.trim(),
@@ -166,13 +145,30 @@ function App() {
       tags: ['پیش‌نویس'],
       isSample: true,
     }
-    setDocuments((current) => [item, ...current])
-    setSelected(item)
-    setShowAdd(false)
-    setDraftTitle('')
-    setDraftAuthority('')
-    setDraftSource('')
-    setActiveCategory('همه اسناد')
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/v1/documents`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
+        body: JSON.stringify(item),
+      })
+      if (response.status === 401 || response.status === 403) {
+        setFormMessage('دسترسی ثبت سند تأیید نشد؛ دوباره وارد شوید.')
+        setLoginOpen(true)
+        return
+      }
+      if (!response.ok) throw new Error(response.status === 409 ? 'شناسه این سند قبلاً ثبت شده است.' : 'ثبت سند در پایگاه مرکزی انجام نشد.')
+      const saved = await response.json() as LegalDocument
+      setDocuments((current) => [saved, ...current.filter(doc => doc.id !== saved.id)])
+      setSelected(saved)
+      setShowAdd(false)
+      setDraftTitle('')
+      setDraftAuthority('')
+      setDraftSource('')
+      setFormMessage('')
+      setActiveCategory('همه اسناد')
+    } catch (error) {
+      setFormMessage(error instanceof Error ? error.message : 'خطا در ارتباط با پایگاه داده.')
+    }
   }
 
   return (
@@ -205,7 +201,7 @@ function App() {
         <header className="topbar">
           <button className="icon-btn menu-trigger" onClick={() => setMobileMenu(true)} aria-label="باز کردن منو"><Menu /></button>
           <div className="breadcrumb">سامانه‌ها <span>/</span> <b>بانک جامع قوانین راهداری</b></div>
-          <div className="top-actions"><span className={`connection-label connection-${backendState}`}>{backendState === 'connected' ? 'پایگاه داده متصل' : backendState === 'connecting' ? 'در حال اتصال' : backendState === 'unavailable' ? 'عدم دسترسی به سرور' : 'حالت محلی'}</span><span className="secure-label"><ShieldCheck size={15} /> محیط مستقل</span><div className="top-avatar">م</div></div>
+          <div className="top-actions"><span className={`connection-label connection-${backendState}`}>{backendState === 'connected' ? 'پایگاه داده متصل' : backendState === 'connecting' ? 'در حال اتصال' : 'عدم دسترسی به سرور'}</span>{authenticatedRole ? <button className="filter-btn" onClick={logout}>خروج ({authenticatedRole === 'admin' ? 'مدیر' : authenticatedRole === 'editor' ? 'کارشناس' : 'بازبین'})</button> : <button className="filter-btn" onClick={() => setLoginOpen(true)}>ورود کارشناسان</button>}<span className="secure-label"><ShieldCheck size={15} /> آنلاین</span><div className="top-avatar">م</div></div>
         </header>
 
         <div className="page-content">
@@ -217,6 +213,7 @@ function App() {
           <section className="stats-grid">
             {dashboardStats.map(({ label, value, icon: Icon, note }, index) => <div className="stat-card" key={label}><div className={`stat-icon stat-${index}`}><Icon size={20} /></div><div className="stat-copy"><span>{label}</span><strong>{value.toLocaleString('fa-IR')}</strong></div><span className="stat-note">{note}</span></div>)}</section>
 
+          {backendState === 'unavailable' && <div className="backup-message" role="alert">اتصال به پایگاه مرکزی برقرار نیست؛ برای جلوگیری از ثبت ناقص، اطلاعات در مرورگر ذخیره نمی‌شود.</div>}
           <section className="assistant-banner">
             <div className="assistant-icon"><Bot size={25} /></div>
             <div className="assistant-copy"><div><span className="ai-chip"><Sparkles size={13} /> دستیار حقوقی هوشمند</span><span className="soon-chip">آماده اتصال</span></div><h2>پاسخ مستند، بر پایه متن و ماده قانونی</h2><p>زیرساخت جایگاه دستیار آماده شده است؛ اتصال هوش مصنوعی پس از راه‌اندازی backend امن و نمایه‌سازی اسناد رسمی فعال می‌شود.</p></div>
@@ -228,11 +225,7 @@ function App() {
             <div className="toolbar">
               <div className="search-box"><Search size={19} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجو در عنوان، شماره، مرجع یا کلیدواژه..." /><kbd>⌕</kbd></div>
               <button className="filter-btn" onClick={() => setActiveCategory('همه اسناد')}><Filter size={17} /> همه دسته‌ها <ChevronDown size={15} /></button>
-              <button className="filter-btn backup-btn" onClick={exportBackup}><Download size={16} /> پشتیبان‌گیری</button>
-              <button className="filter-btn backup-btn" onClick={() => backupInput.current?.click()}><Upload size={16} /> بازیابی</button>
-              <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={importBackup} />
             </div>
-            {backupMessage && <div className="backup-message" role="status">{backupMessage}<button onClick={() => setBackupMessage('')} aria-label="بستن پیام"><X size={13} /></button></div>}
             <div className="category-pills">
               {categories.map((category) => <button key={category} onClick={() => { setActiveCategory(category); setSelected(null) }} className={activeCategory === category ? 'pill selected' : 'pill'}>{category}</button>)}
             </div>
@@ -255,9 +248,17 @@ function App() {
         </div>
       </main>
 
+      {loginOpen && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setLoginOpen(false) }}><form className="modal" onSubmit={login}>
+        <div className="modal-heading"><div><span>دسترسی امن سامانه</span><h2>ورود مدیر و کارشناسان</h2></div><button type="button" className="icon-btn" onClick={() => setLoginOpen(false)} aria-label="بستن"><X /></button></div>
+        <p className="notice">توکن دسترسی را فقط از مدیر سامانه دریافت کنید. توکن در حافظه همین صفحه نگهداری می‌شود و پس از خروج پاک خواهد شد.</p>
+        <label>توکن دسترسی<input required type="password" autoComplete="off" value={tokenDraft} onChange={(e) => setTokenDraft(e.target.value)} placeholder="توکن محرمانه سامانه" /></label>
+        {loginMessage && <div className="backup-message" role="status">{loginMessage}</div>}
+        <div className="modal-actions"><button type="button" className="secondary-btn" onClick={() => setLoginOpen(false)}>انصراف</button><button type="submit" className="primary-btn">بررسی و ورود</button></div>
+      </form></div>}
+
       {showAdd && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAdd(false) }}><form className="modal" onSubmit={addDraft}>
         <div className="modal-heading"><div><span>مدیریت بانک اسناد</span><h2>ثبت پرونده جدید</h2></div><button type="button" className="icon-btn" onClick={() => setShowAdd(false)} aria-label="بستن"><X /></button></div>
-        <div className="notice"><CheckCircle2 size={17} /> ثبت در این نسخه فقط محلی و موقت است و به پایگاه دائمی ارسال نمی‌شود.</div>
+        <div className="notice"><ShieldCheck size={17} /> پیش‌نویس مستقیماً به پایگاه مرکزی ارسال می‌شود و رویداد ثبت آن در سوابق ممیزی ذخیره خواهد شد.</div>{formMessage && <div className="backup-message" role="alert">{formMessage}</div>}
         <label>عنوان سند<input required value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} placeholder="عنوان کامل سند را وارد کنید" /></label>
         <label>دسته‌بندی<select value={draftCategory} onChange={(e) => setDraftCategory(e.target.value)}>{categories.slice(1).map((item) => <option key={item}>{item}</option>)}</select></label>
         <label>مرجع صادرکننده<input value={draftAuthority} onChange={(e) => setDraftAuthority(e.target.value)} placeholder="مثلاً مرجع تصویب یا ابلاغ" /></label>
