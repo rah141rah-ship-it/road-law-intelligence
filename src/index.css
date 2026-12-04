@@ -26,7 +26,7 @@ button{cursor:pointer}
 .main-area{flex:1;min-width:0}
 .topbar{height:67px;background:#fff;border-bottom:1px solid #e8eeeb;display:flex;align-items:center;justify-content:space-between;padding:0 38px}
 .breadcrumb{font-size:11px;color:#87938f}.breadcrumb span{margin:0 10px;color:#c0cbc6}.breadcrumb b{color:#40554e;font-weight:600}
-.top-actions{display:flex;align-items:center;gap:19px}.secure-label{font-size:10px;color:#55776a;display:flex;align-items:center;gap:6px}.top-avatar{width:32px;height:32px;background:#e8f0ec}
+.top-actions{display:flex;align-items:center;gap:19px}.connection-label{font-size:9px;padding:5px 8px;border-radius:6px;white-space:nowrap}.connection-local{color:#718078;background:#f0f3f1}.connection-connecting{color:#8a6b32;background:#fbf4e8}.connection-connected{color:#28684d;background:#eaf5ee}.connection-unavailable{color:#9a4f45;background:#fbefed}.secure-label{font-size:10px;color:#55776a;display:flex;align-items:center;gap:6px}.top-avatar{width:32px;height:32px;background:#e8f0ec}
 .page-content{max-width:1320px;margin:auto;padding:35px 38px 20px}
 .welcome-row{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:27px}
 .eyebrow{display:flex;align-items:center;gap:8px;color:#658579;font-size:11px;font-weight:600}
