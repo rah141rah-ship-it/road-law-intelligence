@@ -28,11 +28,6 @@ CREATE TABLE IF NOT EXISTS legal_documents (
 CREATE INDEX IF NOT EXISTS legal_documents_category_idx ON legal_documents(category);
 CREATE INDEX IF NOT EXISTS legal_documents_status_idx ON legal_documents(effective_status);
 CREATE INDEX IF NOT EXISTS legal_documents_updated_idx ON legal_documents(updated_at DESC);
--- Explicit regconfig selects the immutable to_tsvector(regconfig, text) overload.
-CREATE INDEX IF NOT EXISTS legal_documents_search_idx ON legal_documents USING GIN (
-  to_tsvector('simple'::regconfig, coalesce(title,'') || ' ' || coalesce(issuing_authority,'') || ' ' || coalesce(document_number,'') || ' ' || coalesce(array_to_string(tags,' '),''))
-);
-
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS TRIGGER AS $$
 BEGIN
   NEW.updated_at = NOW();
