@@ -19,6 +19,18 @@
 - پوسته اولیه PWA و Service Worker برای نگهداری پوسته برنامه و فایل‌های بازدیدشده در کش مرورگر
 - جایگاه آماده اتصال دستیار هوشمند؛ در این نسخه غیرفعال است
 
+## انتشار رایگان رابط روی Cloudflare Pages
+
+تنظیمات انتشار و مراحل اتصال مخزن در فایل [CLOUDFLARE_DEPLOY.md](CLOUDFLARE_DEPLOY.md) آمده است.
+
+تنظیمات build:
+- Framework: Vite
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Production branch: `main`
+
+با اتصال GitHub به Cloudflare Pages، هر commit جدید روی شاخه `main` به‌صورت خودکار build و منتشر می‌شود.
+
 ## اتصال اختیاری رابط به API
 
 رابط کاربری در حالت پیش‌فرض مستقل و محلی اجرا می‌شود. برای دریافت فهرست اسناد از backend:
@@ -33,7 +45,6 @@ React، TypeScript و Vite.
 
 ## زیرساخت backend (اسکلت توسعه)
 در پوشه `backend/` قرارداد اولیه API مبتنی بر Node.js و PostgreSQL، migration پایگاه داده، اعتبارسنجی ورودی و کنترل دسترسی مدیریتی قرار دارد. راهنمای راه‌اندازی و مسیرهای API در [docs/BACKEND_API.md](docs/BACKEND_API.md) است. این زیرساخت هنوز به رابط کاربری متصل یا روی میزبان مستقر نشده و تا زمان تنظیم PostgreSQL و متغیرهای محیطی، سرویس مرکزی عملیاتی نیست.
-
 
 ## اجرای محلی در Termux
 ```bash
