@@ -91,8 +91,8 @@ function requireRole(allowedRoles) {
     next()
   }
 }
-async function recordAudit(actorRole, action, documentId, details = {}) {
-  await pool.query(
+async function recordAudit(actorRole, action, documentId, details = {}, executor = pool) {
+  await executor.query(
     'INSERT INTO audit_events (actor_role, action, document_id, details) VALUES ($1,$2,$3,$4::jsonb)',
     [actorRole, action, documentId || null, JSON.stringify(details)]
   )
@@ -188,16 +188,22 @@ app.post('/api/v1/documents', requireRole(['admin', 'editor']), async (req, res,
   const parsed = documentSchema.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'Invalid document', details: parsed.error.issues })
   const d = parsed.data
+  const client = await pool.connect()
   try {
-    const result = await pool.query(
+    await client.query('BEGIN')
+    const result = await client.query(
       'INSERT INTO legal_documents (id,title,category,document_type,issuing_authority,document_number,issued_at,effective_status,source_url,official_text,explanatory_text,analysis,tags,is_sample,publication_date,publication_reference,effective_from,effective_to,source_name,source_verified_at,provisions,relations) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::jsonb,$22::jsonb) RETURNING *',
       [d.id,d.title,d.category,d.type,d.issuingAuthority,d.number,d.issuedAt,d.effectiveStatus,d.sourceUrl,d.officialText,d.explanatoryText,d.analysis,d.tags,d.isSample,d.publicationDate || null,d.publicationReference || null,d.effectiveFrom || null,d.effectiveTo || null,d.sourceName || null,d.sourceVerifiedAt || null,JSON.stringify(d.provisions || []),JSON.stringify(d.relations || [])]
     )
-    await recordAudit(req.actorRole, 'document.created', d.id, { status: d.effectiveStatus })
+    await recordAudit(req.actorRole, 'document.created', d.id, { status: d.effectiveStatus }, client)
+    await client.query('COMMIT')
     res.status(201).json(mapDocument(result.rows[0]))
   } catch (error) {
+    await client.query('ROLLBACK').catch(() => {})
     if (error.code === '23505') return res.status(409).json({ error: 'Document ID already exists' })
     next(error)
+  } finally {
+    client.release()
   }
 })
 
@@ -206,17 +212,29 @@ app.patch('/api/v1/documents/:id/status', requireRole(['admin', 'reviewer']), as
   const schema = z.object({ status: z.enum(statusValues), note: z.string().max(2000).optional() })
   const parsed = schema.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'Invalid review decision', details: parsed.error.issues })
+  const client = await pool.connect()
   try {
-    const current = await pool.query('SELECT * FROM legal_documents WHERE id = $1', [req.params.id])
-    if (!current.rowCount) return res.status(404).json({ error: 'Document not found' })
+    await client.query('BEGIN')
+    const current = await client.query('SELECT * FROM legal_documents WHERE id = $1 FOR UPDATE', [req.params.id])
+    if (!current.rowCount) {
+      await client.query('ROLLBACK')
+      return res.status(404).json({ error: 'Document not found' })
+    }
     const doc = current.rows[0]
     if (parsed.data.status === 'معتبر' && (doc.is_sample || !doc.source_url || !doc.source_name || !doc.source_verified_at)) {
+      await client.query('ROLLBACK')
       return res.status(409).json({ error: 'A sample or unverified-source document cannot be approved.' })
     }
-    const updated = await pool.query('UPDATE legal_documents SET effective_status = $1 WHERE id = $2 RETURNING *', [parsed.data.status, req.params.id])
-    await recordAudit(req.actorRole, 'document.status_changed', req.params.id, { from: doc.effective_status, to: parsed.data.status, note: parsed.data.note || '' })
+    const updated = await client.query('UPDATE legal_documents SET effective_status = $1 WHERE id = $2 RETURNING *', [parsed.data.status, req.params.id])
+    await recordAudit(req.actorRole, 'document.status_changed', req.params.id, { from: doc.effective_status, to: parsed.data.status, note: parsed.data.note || '' }, client)
+    await client.query('COMMIT')
     res.json(mapDocument(updated.rows[0]))
-  } catch (error) { next(error) }
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {})
+    next(error)
+  } finally {
+    client.release()
+  }
 })
 
 app.get('/api/v1/audit-events', requireRole(['admin']), async (req, res, next) => {
