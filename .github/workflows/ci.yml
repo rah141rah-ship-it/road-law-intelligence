@@ -20,6 +20,13 @@ jobs:
         run: npm install
       - name: Typecheck and production build
         run: npm run build
+      - name: Upload production web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: road-law-intelligence-web-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
 
   backend-check:
     runs-on: ubuntu-latest
