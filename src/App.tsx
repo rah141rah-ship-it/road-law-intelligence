@@ -67,7 +67,7 @@ function App() {
   }, [documents])
 
   useEffect(() => {
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\\/+$/, '')
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '')
     if (!apiBaseUrl) {
       setBackendState('local')
       return
