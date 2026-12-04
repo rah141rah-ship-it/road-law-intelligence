@@ -43,7 +43,15 @@ function App() {
   const [draftTitle, setDraftTitle] = useState('')
   const [draftCategory, setDraftCategory] = useState('قوانین و مقررات بالادستی')
   const [draftAuthority, setDraftAuthority] = useState('')
+  const [draftType, setDraftType] = useState('قانون / مقرره')
+  const [draftNumber, setDraftNumber] = useState('')
+  const [draftIssuedAt, setDraftIssuedAt] = useState('')
+  const [draftOfficialText, setDraftOfficialText] = useState('')
   const [draftSource, setDraftSource] = useState('')
+  const [draftSourceName, setDraftSourceName] = useState('')
+  const [draftSourceVerifiedAt, setDraftSourceVerifiedAt] = useState('')
+  const [draftExplanation, setDraftExplanation] = useState('')
+  const [draftAnalysis, setDraftAnalysis] = useState('')
   const [backendState, setBackendState] = useState<'connecting' | 'connected' | 'unavailable'>('connecting')
 
   useEffect(() => {
@@ -116,6 +124,24 @@ function App() {
     setLoginMessage('')
   }
 
+  async function reviewSelected() {
+    if (!selected || !apiToken || !authenticatedRole || !['admin', 'reviewer'].includes(authenticatedRole)) return
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/v1/documents/${encodeURIComponent(selected.id)}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
+        body: JSON.stringify({ status: 'معتبر', note: 'تأیید پس از بررسی کارشناس' }),
+      })
+      if (!response.ok) throw new Error(response.status === 409 ? 'این پرونده هنوز شرایط فنی تأیید را ندارد.' : 'تغییر وضعیت در سرور انجام نشد.')
+      const updated = await response.json() as LegalDocument
+      setDocuments(current => current.map(doc => doc.id === updated.id ? updated : doc))
+      setSelected(updated)
+      setFormMessage('')
+    } catch (error) {
+      setFormMessage(error instanceof Error ? error.message : 'خطا در ثبت تصمیم بازبینی.')
+    }
+  }
+
   async function addDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!draftTitle.trim()) return
@@ -128,17 +154,19 @@ function App() {
       id: `draft-${Date.now()}`,
       title: draftTitle.trim(),
       category: draftCategory,
-      type: 'پیش‌نویس ثبت‌شده',
+      type: draftType.trim() || 'سند حقوقی',
       issuingAuthority: draftAuthority.trim() || 'تعیین نشده',
-      number: 'ثبت نشده',
-      issuedAt: 'ثبت نشده',
+      number: draftNumber.trim() || `ثبت-${Date.now()}`,
+      issuedAt: draftIssuedAt.trim() || 'تعیین نشده',
       effectiveStatus: 'در انتظار بررسی',
       sourceUrl: draftSource.trim(),
-      officialText: 'متن رسمی هنوز وارد نشده است.',
-      explanatoryText: 'توضیحات پس از بررسی سند تکمیل می‌شود.',
-      analysis: 'این پیش‌نویس تا زمان بررسی منبع و اعتبار، قابل استناد حقوقی نیست.',
+      officialText: draftOfficialText.trim() || 'متن رسمی هنوز وارد نشده است.',
+      explanatoryText: draftExplanation.trim(),
+      analysis: draftAnalysis.trim(),
       tags: ['پیش‌نویس'],
-      isSample: true,
+      isSample: !(draftSource.trim() && draftSourceName.trim() && draftSourceVerifiedAt.trim() && draftOfficialText.trim()),
+      sourceName: draftSourceName.trim() || undefined,
+      sourceVerifiedAt: draftSourceVerifiedAt.trim() || undefined,
     }
     try {
       const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/v1/documents`, {
@@ -158,7 +186,15 @@ function App() {
       setShowAdd(false)
       setDraftTitle('')
       setDraftAuthority('')
+      setDraftType('قانون / مقرره')
+      setDraftNumber('')
+      setDraftIssuedAt('')
+      setDraftOfficialText('')
       setDraftSource('')
+      setDraftSourceName('')
+      setDraftSourceVerifiedAt('')
+      setDraftExplanation('')
+      setDraftAnalysis('')
       setFormMessage('')
       setActiveCategory('همه اسناد')
     } catch (error) {
@@ -232,7 +268,7 @@ function App() {
           </section>
 
           {selected && <section className="detail-panel">
-            <div className="detail-header"><div><span className="detail-kicker">نمای پرونده سند</span><h2>{selected.title}</h2></div><button className="icon-btn" onClick={() => setSelected(null)} aria-label="بستن جزئیات"><X /></button></div>
+            <div className="detail-header"><div><span className="detail-kicker">نمای پرونده سند</span><h2>{selected.title}</h2></div><div className="detail-actions">{authenticatedRole && ['admin', 'reviewer'].includes(authenticatedRole) && selected.effectiveStatus !== 'معتبر' && !selected.isSample && selected.sourceUrl && selected.sourceName && selected.sourceVerifiedAt && <button className="primary-btn" onClick={reviewSelected}>تأیید پس از بررسی</button>}<button className="icon-btn" onClick={() => setSelected(null)} aria-label="بستن جزئیات"><X /></button></div></div>
             <div className="detail-grid"><div><span>دسته‌بندی</span><b>{selected.category}</b></div><div><span>مرجع صادرکننده</span><b>{selected.issuingAuthority}</b></div><div><span>شماره / شناسه</span><b>{selected.number}</b></div><div><span>وضعیت اعتبار</span><b>{selected.effectiveStatus}</b></div></div>
             <div className="legal-block"><h3><FileText size={17} /> متن رسمی سند</h3><p>{selected.officialText}</p></div>
             <div className="explain-grid"><div><h3>توضیح ساده</h3><p>{selected.explanatoryText}</p></div><div><h3>یادداشت تحلیلی</h3><p>{selected.analysis}</p></div></div>
@@ -256,8 +292,16 @@ function App() {
         <div className="notice"><ShieldCheck size={17} /> پیش‌نویس مستقیماً به پایگاه مرکزی ارسال می‌شود و رویداد ثبت آن در سوابق ممیزی ذخیره خواهد شد.</div>{formMessage && <div className="backup-message" role="alert">{formMessage}</div>}
         <label>عنوان سند<input required value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} placeholder="عنوان کامل سند را وارد کنید" /></label>
         <label>دسته‌بندی<select value={draftCategory} onChange={(e) => setDraftCategory(e.target.value)}>{categories.slice(1).map((item) => <option key={item}>{item}</option>)}</select></label>
-        <label>مرجع صادرکننده<input value={draftAuthority} onChange={(e) => setDraftAuthority(e.target.value)} placeholder="مثلاً مرجع تصویب یا ابلاغ" /></label>
+        <label>نوع سند<input value={draftType} onChange={(e) => setDraftType(e.target.value)} placeholder="قانون، آیین‌نامه، تصویب‌نامه، بخشنامه..." /></label>
+        <label>مرجع صادرکننده<input value={draftAuthority} onChange={(e) => setDraftAuthority(e.target.value)} placeholder="مرجع تصویب یا ابلاغ" /></label>
+        <label>شماره سند<input value={draftNumber} onChange={(e) => setDraftNumber(e.target.value)} placeholder="شماره و شناسه رسمی" /></label>
+        <label>تاریخ تصویب یا صدور<input value={draftIssuedAt} onChange={(e) => setDraftIssuedAt(e.target.value)} placeholder="مثلاً ۱۴۰۲/۰۵/۱۲" /></label>
+        <label>متن رسمی سند<textarea rows={5} value={draftOfficialText} onChange={(e) => setDraftOfficialText(e.target.value)} placeholder="متن را عیناً از منبع رسمی وارد کنید" /></label>
         <label>نشانی منبع رسمی<input type="url" value={draftSource} onChange={(e) => setDraftSource(e.target.value)} placeholder="https://" /></label>
+        <label>نام منبع<input value={draftSourceName} onChange={(e) => setDraftSourceName(e.target.value)} placeholder="مثلاً روزنامه رسمی یا سامانه قوانین" /></label>
+        <label>تاریخ راستی‌آزمایی منبع<input type="date" value={draftSourceVerifiedAt} onChange={(e) => setDraftSourceVerifiedAt(e.target.value)} /></label>
+        <label>توضیح ساده<textarea rows={3} value={draftExplanation} onChange={(e) => setDraftExplanation(e.target.value)} placeholder="توضیح غیررسمی برای فهم بهتر سند" /></label>
+        <label>یادداشت تحلیلی<textarea rows={3} value={draftAnalysis} onChange={(e) => setDraftAnalysis(e.target.value)} placeholder="یادداشت کارشناسی؛ جدا از متن رسمی" /></label>
         <div className="modal-actions"><button type="button" className="secondary-btn" onClick={() => setShowAdd(false)}>انصراف</button><button type="submit" className="primary-btn">ثبت پیش‌نویس</button></div>
       </form></div>}
     </div>
