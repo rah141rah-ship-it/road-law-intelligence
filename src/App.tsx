@@ -112,6 +112,7 @@ function App() {
       setAuthenticatedRole(payload.role)
       setTokenDraft('')
       setLoginMessage('')
+      setFormMessage('')
       setLoginOpen(false)
     } catch (error) {
       setLoginMessage(error instanceof Error ? error.message : 'ارتباط با سرور برقرار نشد.')
@@ -268,6 +269,7 @@ function App() {
           </section>
 
           {selected && <section className="detail-panel">
+            {formMessage && <div className="backup-message" role="status">{formMessage}</div>}
             <div className="detail-header"><div><span className="detail-kicker">نمای پرونده سند</span><h2>{selected.title}</h2></div><div className="detail-actions">{authenticatedRole && ['admin', 'reviewer'].includes(authenticatedRole) && selected.effectiveStatus !== 'معتبر' && !selected.isSample && selected.sourceUrl && selected.sourceName && selected.sourceVerifiedAt && <button className="primary-btn" onClick={reviewSelected}>تأیید پس از بررسی</button>}<button className="icon-btn" onClick={() => setSelected(null)} aria-label="بستن جزئیات"><X /></button></div></div>
             <div className="detail-grid"><div><span>دسته‌بندی</span><b>{selected.category}</b></div><div><span>مرجع صادرکننده</span><b>{selected.issuingAuthority}</b></div><div><span>شماره / شناسه</span><b>{selected.number}</b></div><div><span>وضعیت اعتبار</span><b>{selected.effectiveStatus}</b></div></div>
             <div className="legal-block"><h3><FileText size={17} /> متن رسمی سند</h3><p>{selected.officialText}</p></div>
@@ -279,7 +281,7 @@ function App() {
         </div>
       </main>
 
-      {loginOpen && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setLoginOpen(false) }}><form className="modal" onSubmit={login}>
+      {loginOpen && <div className="modal-backdrop login-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setLoginOpen(false) }}><form className="modal" onSubmit={login}>
         <div className="modal-heading"><div><span>دسترسی امن سامانه</span><h2>ورود مدیر و کارشناسان</h2></div><button type="button" className="icon-btn" onClick={() => setLoginOpen(false)} aria-label="بستن"><X /></button></div>
         <p className="notice">توکن دسترسی را فقط از مدیر سامانه دریافت کنید. توکن در حافظه همین صفحه نگهداری می‌شود و پس از خروج پاک خواهد شد.</p>
         <label>توکن دسترسی<input required type="password" autoComplete="off" value={tokenDraft} onChange={(e) => setTokenDraft(e.target.value)} placeholder="توکن محرمانه سامانه" /></label>
