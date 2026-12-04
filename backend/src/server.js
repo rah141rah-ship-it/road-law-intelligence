@@ -250,11 +250,15 @@ app.use((error, _req, res, _next) => {
   res.status(500).json({ error: 'Internal server error' })
 })
 
-const server = app.listen(port, () => console.log('Road Law API listening on ' + port))
-async function shutdown() {
-  server.close()
-  await pool.end()
-  process.exit(0)
+export { app, pool }
+
+if (process.env.NODE_ENV !== 'test') {
+  const server = app.listen(port, () => console.log('Road Law API listening on ' + port))
+  async function shutdown() {
+    server.close()
+    await pool.end()
+    process.exit(0)
+  }
+  process.on('SIGTERM', shutdown)
+  process.on('SIGINT', shutdown)
 }
-process.on('SIGTERM', shutdown)
-process.on('SIGINT', shutdown)
