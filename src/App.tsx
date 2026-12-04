@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
-  Activity, Archive, ArrowUpLeft, BookOpen, Bot, CheckCircle2, ChevronDown,
+  Activity, Archive, ArrowUpLeft, BookOpen, Bot, ChevronDown,
   CircleHelp, FilePlus2, FileText, Filter, Gavel, Menu, Search, ShieldCheck,
   Sparkles, X,
 } from 'lucide-react'
@@ -44,15 +44,10 @@ function App() {
   const [draftCategory, setDraftCategory] = useState('قوانین و مقررات بالادستی')
   const [draftAuthority, setDraftAuthority] = useState('')
   const [draftSource, setDraftSource] = useState('')
-  const [backendState, setBackendState] = useState<'local' | 'connecting' | 'connected' | 'unavailable'>('local')
+  const [backendState, setBackendState] = useState<'connecting' | 'connected' | 'unavailable'>('connecting')
 
   useEffect(() => {
     const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || ''
-    if (!apiBaseUrl) {
-      setBackendState('local')
-      return
-    }
-
     const controller = new AbortController()
     setBackendState('connecting')
 
