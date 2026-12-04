@@ -56,6 +56,7 @@ function App() {
   const [draftCategory, setDraftCategory] = useState('قوانین و مقررات بالادستی')
   const [draftAuthority, setDraftAuthority] = useState('')
   const [draftSource, setDraftSource] = useState('')
+  const [backendState, setBackendState] = useState<'local' | 'connecting' | 'connected' | 'unavailable'>('local')
 
   useEffect(() => {
     try {
@@ -64,6 +65,41 @@ function App() {
       // The app remains usable if browser storage is disabled or full.
     }
   }, [documents])
+
+  useEffect(() => {
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\\/+$/, '')
+    if (!apiBaseUrl) {
+      setBackendState('local')
+      return
+    }
+
+    const controller = new AbortController()
+    setBackendState('connecting')
+
+    async function loadFromApi() {
+      try {
+        const response = await fetch(`${apiBaseUrl}/api/v1/documents?limit=100`, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        })
+        if (!response.ok) throw new Error(`API request failed: ${response.status}`)
+        const payload: unknown = await response.json()
+        if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { items?: unknown }).items)) {
+          throw new Error('Invalid API response')
+        }
+        const rows = (payload as { items: unknown[] }).items
+        if (!rows.every(isLegalDocument)) throw new Error('Invalid document data from API')
+        setDocuments(rows)
+        setBackendState('connected')
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return
+        setBackendState('unavailable')
+      }
+    }
+
+    void loadFromApi()
+    return () => controller.abort()
+  }, [])
 
   const dashboardStats = [
     { label: 'پرونده‌های ثبت‌شده', value: documents.length, icon: Archive, note: 'نمونه و پیش‌نویس' },
@@ -169,7 +205,7 @@ function App() {
         <header className="topbar">
           <button className="icon-btn menu-trigger" onClick={() => setMobileMenu(true)} aria-label="باز کردن منو"><Menu /></button>
           <div className="breadcrumb">سامانه‌ها <span>/</span> <b>بانک جامع قوانین راهداری</b></div>
-          <div className="top-actions"><span className="secure-label"><ShieldCheck size={15} /> محیط مستقل</span><div className="top-avatar">م</div></div>
+          <div className="top-actions"><span className={`connection-label connection-${backendState}`}>{backendState === 'connected' ? 'پایگاه داده متصل' : backendState === 'connecting' ? 'در حال اتصال' : backendState === 'unavailable' ? 'عدم دسترسی به سرور' : 'حالت محلی'}</span><span className="secure-label"><ShieldCheck size={15} /> محیط مستقل</span><div className="top-avatar">م</div></div>
         </header>
 
         <div className="page-content">
