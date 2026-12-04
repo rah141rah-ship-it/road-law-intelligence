@@ -77,7 +77,7 @@ const roleTokens = {
 }
 function requireRole(allowedRoles) {
   return (req, res, next) => {
-    const supplied = (req.get('authorization') || '').replace(/^Bearer\\s+/i, '')
+    const supplied = (req.get('authorization') || '').replace(/^Bearer\s+/i, '')
     if (!supplied) return res.status(401).json({ error: 'Unauthorized' })
     const role = Object.entries(roleTokens).find(([, token]) => {
       if (token.length < 32) return false
