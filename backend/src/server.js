@@ -106,13 +106,13 @@ app.get('/api/v1/documents', async (req, res, next) => {
     if (status && !statusValues.includes(status)) return res.status(400).json({ error: 'Invalid status' })
     const values = []
     const where = []
-    if (q) { values.push(`%${q}%`); where.push(`(title ILIKE $\u007bvalues.length\u007d OR issuing_authority ILIKE $\u007bvalues.length\u007d OR document_number ILIKE $\u007bvalues.length\u007d OR array_to_string(tags, ' ') ILIKE $\u007bvalues.length\u007d)`) }
-    if (category) { values.push(category); where.push(`category = $\u007bvalues.length\u007d`) }
-    if (status) { values.push(status); where.push(`effective_status = $\u007bvalues.length\u007d`) }
+    if (q) { values.push(`%${q}%`); const p = values.length; where.push(`(title ILIKE ${p} OR issuing_authority ILIKE ${p} OR document_number ILIKE ${p} OR array_to_string(tags, ' ') ILIKE ${p})`) }
+    if (category) { values.push(category); where.push(`category = ${values.length}`) }
+    if (status) { values.push(status); where.push(`effective_status = ${values.length}`) }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
     const count = await pool.query(`SELECT count(*)::int AS total FROM legal_documents ${clause}`, values)
     values.push(limit, (page - 1) * limit)
-    const rows = await pool.query(`SELECT * FROM legal_documents ${clause} ORDER BY updated_at DESC LIMIT $\u007bvalues.length - 1\u007d OFFSET $\u007bvalues.length\u007d`, values)
+    const limitParam = values.length - 1\n    const offsetParam = values.length\n    const rows = await pool.query(`SELECT * FROM legal_documents ${clause} ORDER BY updated_at DESC LIMIT ${limitParam} OFFSET ${offsetParam}`, values)
     res.json({ items: rows.rows.map(mapDocument), page, limit, total: count.rows[0].total })
   } catch (error) { next(error) }
 })
