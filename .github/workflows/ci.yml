@@ -30,9 +30,30 @@ jobs:
 
   backend-check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: roadlaw
+          POSTGRES_PASSWORD: roadlaw_test_password
+          POSTGRES_DB: roadlaw_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U roadlaw -d roadlaw_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://roadlaw:roadlaw_test_password@localhost:5432/roadlaw_test
+      ADMIN_API_TOKEN: admin_test_token_012345678901234567890123456789
+      EDITOR_API_TOKEN: editor_test_token_012345678901234567890123456789
+      REVIEWER_API_TOKEN: reviewer_test_token_012345678901234567890123456789
+      CORS_ORIGINS: http://localhost:5173
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,5 +63,5 @@ jobs:
           node-version: 20
       - name: Install backend dependencies
         run: npm install --package-lock=false
-      - name: Check backend JavaScript syntax
-        run: npm run check
+      - name: Run backend integration tests against PostgreSQL
+        run: npm test
